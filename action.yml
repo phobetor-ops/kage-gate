@@ -1,0 +1,50 @@
+name: 'Kage Gate'
+description: 'Zero-Trust Fail-Closed Code Audit Gate (Ring 1 AST Sanitizer + Ring 4 Deterministic SAST & Policy Gate)'
+inputs:
+  path:
+    description: 'Path to scan'
+    default: '.'
+  sarif-output:
+    description: 'Path to save SARIF report'
+    required: false
+  exclude:
+    description: 'Glob patterns to exclude (newline- or comma-separated)'
+    required: false
+    default: ''
+  advisory-only:
+    description: 'Set to true for non-blocking advisory mode (exit 0 on findings)'
+    required: false
+    default: 'false'
+runs:
+  using: 'composite'
+  steps:
+    - name: Run Kage Gate Fail-Closed Zero-Trust Scanner
+      shell: bash
+      env:
+        KAGE_ACTION_PATH: ${{ github.action_path }}
+        KAGE_TARGET_PATH: ${{ inputs.path }}
+        KAGE_SARIF_OUTPUT: ${{ inputs.sarif-output }}
+        KAGE_EXCLUDE_PATTERNS: ${{ inputs.exclude }}
+        KAGE_ADVISORY_ONLY: ${{ inputs.advisory-only }}
+      run: |
+        set -euo pipefail
+        cmd=(python "$KAGE_ACTION_PATH/kage_scanner.py" "$KAGE_TARGET_PATH" --zero-trust)
+        if [ -n "$KAGE_SARIF_OUTPUT" ]; then
+          cmd+=(--sarif "$KAGE_SARIF_OUTPUT")
+        fi
+        if [ -n "$KAGE_EXCLUDE_PATTERNS" ]; then
+          while IFS= read -r line; do
+            IFS=',' read -ra parts <<< "$line"
+            for raw in "${parts[@]}"; do
+              pat="${raw#"${raw%%[![:space:]]*}"}"
+              pat="${pat%"${pat##*[![:space:]]}"}"
+              if [ -n "$pat" ]; then
+                cmd+=(--exclude "$pat")
+              fi
+            done
+          done <<< "$KAGE_EXCLUDE_PATTERNS"
+        fi
+        if [ "$KAGE_ADVISORY_ONLY" = "true" ]; then
+          cmd+=(--advisory-only)
+        fi
+        "${cmd[@]}"

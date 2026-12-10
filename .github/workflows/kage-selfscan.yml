@@ -1,0 +1,17 @@
+name: Kage Self-Scan
+on: [push, pull_request]
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Self Audit
+        uses: ./
+        with:
+          exclude: |
+            tests/test_scanner.py
+            tests/test_kage_gate.py

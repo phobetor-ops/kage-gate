@@ -1,0 +1,137 @@
+rules:
+  - id: logos.python.cwe502.pickle-deserialization
+    languages: [python]
+    severity: ERROR
+    message: "Unsafe pickle deserialization (CWE-502): untrusted payload reaches pickle.loads/load."
+    metadata:
+      cwe: "CWE-502"
+      gate_severity: CRITICAL
+    pattern-either:
+      - pattern: pickle.loads(...)
+      - pattern: pickle.load(...)
+      - pattern: _pickle.loads(...)
+
+  - id: logos.python.cwe502.yaml-unsafe-load
+    languages: [python]
+    severity: ERROR
+    message: "Unsafe YAML load without SafeLoader (CWE-502)."
+    metadata:
+      cwe: "CWE-502"
+      gate_severity: HIGH
+    pattern: yaml.load($DATA)
+
+  - id: logos.python.cwe94.eval-exec
+    languages: [python]
+    severity: ERROR
+    message: "Dynamic code execution via eval/exec (CWE-94)."
+    metadata:
+      cwe: "CWE-94"
+      gate_severity: CRITICAL
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)
+
+  - id: logos.python.cwe78.shell-command-injection
+    languages: [python]
+    severity: ERROR
+    message: "Potential OS command injection via shell=True or os.system (CWE-78)."
+    metadata:
+      cwe: "CWE-78"
+      gate_severity: CRITICAL
+    pattern-either:
+      - pattern: os.system(...)
+      - pattern: subprocess.run(..., shell=True, ...)
+      - pattern: subprocess.Popen(..., shell=True, ...)
+      - pattern: subprocess.call(..., shell=True, ...)
+      - pattern: subprocess.check_output(..., shell=True, ...)
+
+  - id: logos.python.cwe89.sql-injection
+    languages: [python]
+    severity: ERROR
+    message: "SQL injection via interpolated f-string/formatted query (CWE-89)."
+    metadata:
+      cwe: "CWE-89"
+      gate_severity: CRITICAL
+    pattern: '$CURSOR.execute(f"...", ...)'
+
+  - id: logos.python.cwe22.path-traversal
+    languages: [python]
+    severity: ERROR
+    message: "Potential path traversal via unvalidated concatenation in open() (CWE-22)."
+    metadata:
+      cwe: "CWE-22"
+      gate_severity: HIGH
+    pattern: open($BASE + $USER, ...)
+
+  - id: logos.python.cwe347.jwt-unverified-signature
+    languages: [python]
+    severity: ERROR
+    message: "JWT decoded without signature verification (CWE-347)."
+    metadata:
+      cwe: "CWE-347"
+      gate_severity: CRITICAL
+    pattern-either:
+      - pattern: jwt.decode(..., verify_signature=False, ...)
+      - pattern: jwt.decode(..., verify=False, ...)
+      - pattern: 'jwt.decode(..., options={"verify_signature": False}, ...)'
+
+  - id: logos.js.cwe94.eval-function
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: "Dynamic JS/TS code evaluation via eval or new Function (CWE-94)."
+    metadata:
+      cwe: "CWE-94"
+      gate_severity: CRITICAL
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+
+  - id: logos.js.cwe78.child-process-exec
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: "Shell execution via child_process.exec (CWE-78)."
+    metadata:
+      cwe: "CWE-78"
+      gate_severity: HIGH
+    pattern-either:
+      - pattern: child_process.exec(...)
+      - pattern: child_process.execSync(...)
+
+  - id: logos.crypto.cwe327.non-pqc-weak-cipher
+    languages: [python, javascript, typescript]
+    severity: ERROR
+    message: "Deprecated or non-PQC symmetric cipher detected (CWE-327). Use AES-256-GCM (NIST PQC policy)."
+    metadata:
+      cwe: "CWE-327"
+      gate_severity: HIGH
+    pattern-either:
+      - pattern: crypto.createCipher(...)
+      - pattern: crypto.createCipheriv("aes-128-ecb", ...)
+      - pattern: crypto.createCipheriv("aes-128-cbc", ...)
+      - pattern: crypto.createCipheriv("des-ede3-cbc", ...)
+      - pattern: DES.new(...)
+      - pattern: ARC4.new(...)
+
+  - id: logos.crypto.cwe327.non-pqc-asymmetric
+    languages: [python, javascript, typescript]
+    severity: ERROR
+    message: "Classical-only asymmetric keygen prohibited in identity/signing/attestation/treasury modules (CWE-327). Use NIST PQC: ML-KEM-768/1024, ML-DSA-65/87, or SLH-DSA."
+    paths:
+      include:
+        - "*pqc-crypto*"
+        - "*treasury*"
+        - "*bunker*"
+        - "*identity*"
+        - "*attestation*"
+        - "*signing*"
+    metadata:
+      cwe: "CWE-327"
+      gate_severity: HIGH
+    pattern-either:
+      - pattern: crypto.generateKeyPairSync("rsa", ...)
+      - pattern: crypto.generateKeyPair("rsa", ...)
+      - pattern: crypto.generateKeyPairSync("dsa", ...)
+      - pattern: crypto.generateKeyPairSync("dh", ...)
+      - pattern: rsa.generate_private_key(...)
+      - pattern: dsa.generate_private_key(...)
+      - pattern: ec.generate_private_key(...)

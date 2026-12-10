@@ -1,0 +1,79 @@
+name: Kage Gate — Zero-Trust Code Gate CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kage-gate-ci:
+    name: Ring 1 AST Sanitizer, Ring 4 Semgrep SAST & Docker PoC Sandbox
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install kage-gate with Semgrep
+        run: |
+          python -m pip install --upgrade pip --quiet
+          pip install -e ".[semgrep]" --quiet
+          semgrep --version
+
+      - name: Run full kage-gate unit test suite
+        run: python -m unittest discover -s tests -v
+
+      - name: Run real Semgrep baseline scan & verify kage_gate integration
+        run: |
+          semgrep --config kage_gate/rules/semgrep_rules.yml .
+          python - <<'PY'
+          from kage_gate.sast_runner import run_deterministic_sast
+          res = run_deterministic_sast("vuln.py", "import pickle\ndef f(x):\n    return pickle.loads(x)\n")
+          assert res["semgrep_available"] is True, res
+          assert res["has_high_or_critical"] is True, res
+          assert any(f["cwe_id"] == "CWE-502" for f in res["findings"]), res
+          print("Real Semgrep SAST integration verified:", res["engine"])
+          PY
+
+      - name: Build ephemeral PoC Docker sandbox & run hardened execution smoke test
+        run: |
+          docker build -f kage_gate/Dockerfile.poc-sandbox -t logos-poc-sandbox:latest kage_gate
+          python - <<'PY'
+          from kage_gate.poc_sandbox import run_poc_in_sandbox
+          res = run_poc_in_sandbox(
+              target_filename="target.py",
+              target_source="def add(a, b):\n    return a + b\n",
+              poc_pytest="from target import add\n\ndef test_exploit_assertion():\n    assert add(2, 3) == 5\n",
+              dry_run=False,
+          )
+          assert res["executed"] is True, res
+          assert res["status"] == "CONFIRMED_BY_EXECUTION", res
+          cmd = res["docker_command"]
+          for flag in ("--rm", "--network=none", "--read-only", "--pids-limit=64", "--memory=256m"):
+              assert flag in cmd, f"Missing hardened flag {flag}"
+          print("Docker PoC sandbox execution smoke test passed:", res["status"])
+          PY
+
+      - name: Smoke test kage-gate CLI exit codes (ALLOW=0, BLOCK=1, ESCALATE=2)
+        run: |
+          python - <<'PY'
+          import json, subprocess
+          ok_proc = subprocess.run(["kage-gate"], input='{"filename":"ok.py","source":"import json\\ndef f(x): return json.loads(x)\\n"}', text=True, capture_output=True)
+          assert ok_proc.returncode == 0, ok_proc.stdout
+          blk_proc = subprocess.run(["kage-gate"], input='{"filename":"bad.py","source":"def f(x): return eval(x)\\n"}', text=True, capture_output=True)
+          assert blk_proc.returncode == 1, blk_proc.stdout
+          assert json.loads(blk_proc.stdout)["verdict"] == "BLOCK"
+          esc_proc = subprocess.run(["kage-gate"], input='{"filename":"ok.py","source":"import json\\ndef f(x): return json.loads(x)\\n","quorum_result":{"status":"ESCALATE_TO_HUMAN","reason":"CROSS_MODEL_HIGH_CRITICAL_DIVERGENCE"}}', text=True, capture_output=True)
+          assert esc_proc.returncode == 2, esc_proc.stdout
+          print("CLI smoke checks passed: ALLOW=0, BLOCK=1, ESCALATE=2")
+          PY

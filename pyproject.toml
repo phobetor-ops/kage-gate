@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kage-gate"
+version = "0.1.0"
+description = "Kage Gate — Deterministic Zero-Trust 5-Ring Code Gate (Ring 1 AST Sanitizer, Ring 2/3 Assume-Breach Quorum, Ring 4 SAST & PEP Policy Gate)"
+readme = "README.md"
+license = {text = "Apache-2.0"}
+authors = [{name = "Phobetor"}]
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+semgrep = ["semgrep>=1.60"]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+kage-gate = "kage_gate.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["kage_gate*"]
+
+[tool.setuptools.package-data]
+kage_gate = ["rules/*.yml"]
